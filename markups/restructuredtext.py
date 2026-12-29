@@ -4,6 +4,8 @@
 
 from __future__ import annotations
 
+import os
+import warnings
 from typing import Any
 
 import markups.common as common
@@ -11,6 +13,9 @@ from markups.abstract import AbstractMarkup, ConvertedMarkup
 
 try:
     from docutils.core import publish_parts
+    from docutils.frontend import Option, OptionParser
+    from docutils.parsers.rst import Parser
+    from docutils.readers.standalone import Reader
     from docutils.writers.html5_polyglot import HTMLTranslator, Writer
 
     HAVE_DOCUTILS = True
@@ -31,6 +36,27 @@ if HAVE_DOCUTILS:
             if getattr(node, "line", None) is not None:
                 attributes["data-posmap"] = node.line
             return super().starttag(node, tagname, suffix, empty, **attributes)
+
+    class CustomOptionParser(OptionParser):
+        """Ignores settings from the document's own docutils.conf that would
+        make docutils write to files or run other programs."""
+
+        ignored_settings = ("warning_stream", "record_dependencies", "math_output")
+        ignoring = False
+
+        def get_option_by_dest(self, dest: str) -> Option:
+            if self.ignoring and dest in self.ignored_settings:
+                raise KeyError(dest)  # skips the validator, which opens the file
+            return super().get_option_by_dest(dest)
+
+        def get_config_file_settings(self, config_file: str) -> dict[str, Any]:
+            self.ignoring = not os.path.isabs(config_file)
+            settings = super().get_config_file_settings(config_file)
+            if self.ignoring:
+                for name in self.ignored_settings:
+                    settings.pop(name, None)
+            self.ignoring = False
+            return settings
 
 
 class ReStructuredTextMarkup(AbstractMarkup):
@@ -77,11 +103,18 @@ class ReStructuredTextMarkup(AbstractMarkup):
         self.writer.translator_class = CustomHTMLTranslator
 
     def convert(self, text: str) -> ConvertedReStructuredText:
+        with warnings.catch_warnings():
+            warnings.filterwarnings("ignore", category=DeprecationWarning)
+            settings = CustomOptionParser(
+                components=(Parser, Reader, self.writer),
+                defaults={"traceback": True, **self.overrides},
+                read_config_files=True,
+            ).get_default_values()
         parts = publish_parts(
             text,
             source_path=self.filename,
             writer=self.writer,
-            settings_overrides=self.overrides,
+            settings=settings,
         )
 
         # Determine head

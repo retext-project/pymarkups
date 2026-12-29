@@ -2,7 +2,10 @@
 # License: 3-clause BSD, see LICENSE file
 # Copyright: (C) Dmitry Shachnev, 2012-2025
 
+import os
+import tempfile
 import unittest
+from pathlib import Path
 
 from markups import ReStructuredTextMarkup
 
@@ -100,3 +103,23 @@ class ReStructuredTextTest(unittest.TestCase):
         markup = ReStructuredTextMarkup()
         body = markup.convert(toc_backrefs_source).get_document_body()
         self.assertIn('<a class="toc-backref"', body)
+
+    def test_project_config_cannot_write_files(self) -> None:
+        self.addCleanup(os.chdir, os.getcwd())
+        for setting in ("warning_stream", "record_dependencies"):
+            with self.subTest(setting=setting), tempfile.TemporaryDirectory() as tmp:
+                os.chdir(tmp)
+                victim = Path("victim.txt")
+                victim.write_text("original")
+                Path("docutils.conf").write_text(
+                    f"[general]\n{setting}: victim.txt\n"
+                    "[html5 writer]\ninitial_header_level: 4\n",
+                )
+                markup = ReStructuredTextMarkup(
+                    settings_overrides={"warning_stream": False},
+                )
+                text = "Title\n=====\n\nText\n\nA\n-\n\nText\n\nB\n-\n\n.. test::\n"
+                body = markup.convert(text).get_document_body()
+                self.assertEqual(victim.read_text(), "original")
+                self.assertIn("<h4", body)  # other settings still work
+                os.chdir(os.path.dirname(tmp))
