@@ -82,7 +82,7 @@ class MarkdownMarkup(AbstractMarkup):
     }
 
     file_extensions = (".md", ".mkd", ".mkdn", ".mdwn", ".mdown", ".markdown")
-    default_extension = ".mkd"
+    default_extension = ".md"
 
     @staticmethod
     def available() -> bool:
