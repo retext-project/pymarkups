@@ -20,6 +20,11 @@ jobs:
         uses: actions/setup-python@v6
         with:
           python-version: ${{ matrix.python }}
+      - name: Install apt dependencies for building lxml
+        if: ${{ startsWith(matrix.python, 'pypy') }}
+        run: |
+          sudo apt update
+          sudo apt install libxml2-dev libxslt1-dev
       - name: Install pymarkups and all optional dependencies
         run: |
           pip install --upgrade pip setuptools
